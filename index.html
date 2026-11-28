@@ -282,6 +282,13 @@
                                 <option value="">-- คนสำรองจ่าย --</option>
                             </select>
                         </div>
+                        <div class="flex items-center justify-between gap-1.5 pt-0.5">
+                            <span id="baseFoodExclusionSummary" class="text-[10px] text-orange-700/90 truncate">👥 ร่วมหารทุกคน</span>
+                            <button type="button" onclick="openExpenseExclusionModal('baseFood')"
+                                class="px-2 py-0.5 rounded-md bg-white hover:bg-orange-100 text-orange-700 border border-orange-200 text-[10px] font-medium shrink-0 flex items-center gap-1 transition">
+                                <i class="fa-solid fa-user-slash text-[9px]"></i> เว้นบางคน
+                            </button>
+                        </div>
                     </div>
 
                     <!-- Stay Expense Box -->
@@ -301,13 +308,20 @@
                                 <option value="">-- คนสำรองจ่าย --</option>
                             </select>
                         </div>
+                        <div class="flex items-center justify-between gap-1.5 pt-0.5">
+                            <span id="baseStayExclusionSummary" class="text-[10px] text-sky-700/90 truncate">👥 ร่วมหารทุกคน</span>
+                            <button type="button" onclick="openExpenseExclusionModal('baseStay')"
+                                class="px-2 py-0.5 rounded-md bg-white hover:bg-sky-100 text-sky-700 border border-sky-200 text-[10px] font-medium shrink-0 flex items-center gap-1 transition">
+                                <i class="fa-solid fa-user-slash text-[9px]"></i> เว้นบางคน
+                            </button>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Extra Sub-items List with Advance Payer -->
+                <!-- Extra Sub-items List with Advance Payer & Per-Item Exclusions -->
                 <div class="border-t border-slate-100 pt-2.5 flex-1 flex flex-col">
                     <div class="flex items-center justify-between mb-1.5">
-                        <span class="text-[11px] font-semibold text-slate-600">เพิ่มบิลย่อย & ระบุผู้สำรองจ่าย</span>
+                        <span class="text-[11px] font-semibold text-slate-600">เพิ่มบิลย่อย (ระบุคนสำรองจ่าย/เว้นบางคน)</span>
                     </div>
                     <div class="grid grid-cols-12 gap-1.5 mb-2">
                         <select id="subItemType" class="col-span-4 px-2 py-1.5 text-[11px] rounded-lg border border-slate-200 bg-slate-50">
@@ -319,12 +333,19 @@
                         <select id="subItemPayer" class="col-span-5 px-2 py-1.5 text-[11px] rounded-lg border border-slate-200 bg-slate-50">
                             <option value="">-- คนสำรองจ่าย --</option>
                         </select>
-                        <button onclick="addSubExpenseItem()" class="col-span-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs flex items-center justify-center">
+                        <button onclick="addSubExpenseItem()" class="col-span-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs flex items-center justify-center" title="เพิ่มรายการ">
                             <i class="fa-solid fa-plus"></i>
                         </button>
+                        <div class="col-span-12 flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
+                            <span id="pendingSubExclusionSummary" class="text-[10px] text-slate-600 truncate">👥 บิลนี้: ร่วมหารทุกคน</span>
+                            <button type="button" onclick="openExpenseExclusionModal('pendingSub')"
+                                class="px-2 py-0.5 rounded-md bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-medium shrink-0 flex items-center gap-1 transition">
+                                <i class="fa-solid fa-user-slash text-[9px]"></i> เว้นบางคน
+                            </button>
+                        </div>
                     </div>
 
-                    <div id="subExpenseList" class="space-y-1.5 max-h-36 overflow-y-auto pr-1 text-xs">
+                    <div id="subExpenseList" class="space-y-1.5 max-h-56 overflow-y-auto pr-1 text-xs">
                         <!-- Dynamic extra expense items -->
                     </div>
                 </div>
@@ -433,8 +454,11 @@
                     <span class="text-[11px] text-indigo-200 font-medium">ยอดรวมค่าใช้จ่ายทริปทั้งหมด</span>
                     <span id="summaryTripNameBadge" class="px-2 py-0.5 rounded-full bg-white/10 text-[10px] text-indigo-200 truncate max-w-[140px]">สุทธิ</span>
                 </div>
-                <div id="grandTotalValue" class="text-2xl font-bold tracking-tight mb-2.5">
+                <div id="grandTotalValue" class="text-2xl font-bold tracking-tight mb-2">
                     ฿0.00
+                </div>
+                <div id="unallocatedWarningBanner" class="hidden mb-2 px-2.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] leading-snug">
+                    <!-- Shown when an item has 0 eligible payers -->
                 </div>
                 <div class="grid grid-cols-3 gap-1.5 pt-2.5 border-t border-white/10 text-[11px]">
                     <div class="bg-white/5 rounded-xl p-2">
@@ -945,6 +969,63 @@
         </div>
     </div>
 
+    <!-- Modal: Expense Participants / Exclude Specific Members per Item -->
+    <div id="expenseExclusionModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-3 md:p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-4 md:p-5 shadow-xl border border-slate-200 max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-3 shrink-0">
+                <div class="min-w-0 pr-2">
+                    <h3 class="font-bold text-sm md:text-base text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-user-slash text-rose-500"></i> เลือกคนร่วมหาร / ไม่คิดค่าใช้จ่าย
+                    </h3>
+                    <p id="expenseExclusionSubtitle" class="text-[11px] text-slate-500 truncate mt-0.5">รายการค่าใช้จ่าย</p>
+                </div>
+                <button onclick="closeExpenseExclusionModal()" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Quick Selection Helpers -->
+            <div class="space-y-2 mb-3 shrink-0">
+                <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
+                    <button type="button" onclick="setExpenseExclusionPreset('all')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-semibold transition">
+                        <i class="fa-solid fa-check-double mr-0.5"></i> คิดเงินทุกคน
+                    </button>
+                    <button type="button" onclick="setExpenseExclusionPreset('exclude_child')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-medium transition">
+                        เว้นเด็กทั้งหมด
+                    </button>
+                    <button type="button" onclick="setExpenseExclusionPreset('exclude_senior')" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-medium transition">
+                        เว้นผู้สูงอายุทั้งหมด
+                    </button>
+                    <button type="button" onclick="setExpenseExclusionPreset('none')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-medium transition">
+                        ไม่เลือกใครเลย
+                    </button>
+                </div>
+                <div id="expenseExclusionFamilyChips" class="flex flex-wrap items-center gap-1.5 text-[10px]">
+                    <!-- Quick family toggle buttons populated dynamically -->
+                </div>
+            </div>
+
+            <!-- Member Checklist -->
+            <div id="expenseExclusionMembersList" class="flex-1 overflow-y-auto space-y-1.5 pr-1 text-xs">
+                <!-- Populated dynamically -->
+            </div>
+
+            <!-- Live Summary & Warning -->
+            <div id="expenseExclusionStatusBar" class="mt-3 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] flex items-center justify-between shrink-0">
+                <!-- Live count -->
+            </div>
+
+            <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+                <button onclick="closeExpenseExclusionModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium">
+                    ยกเลิก
+                </button>
+                <button onclick="saveExpenseExclusionModal()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium shadow-xs">
+                    บันทึกการเลือก
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Toast Notification -->
     <div id="toastBox" class="fixed bottom-16 lg:bottom-5 right-4 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-300">
         <div class="bg-slate-900 text-white px-3.5 py-2 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2">
@@ -1201,20 +1282,23 @@
                 return;
             }
 
-            if (!forceReconnect && window.cloudDb.activeRoomChannel && window.cloudDb.activeRoomChannel.topic === 'realtime:room_' + cleanCode && window.cloudDb.connectionStatus === 'SUBSCRIBED') {
+            const prevCode = window.cloudDb.subscribedRoomCode;
+            if (!forceReconnect && window.cloudDb.activeRoomChannel && prevCode === cleanCode && window.cloudDb.connectionStatus === 'SUBSCRIBED') {
                 updateLiveRoomIndicator(cleanCode, 'SUBSCRIBED');
                 return;
             }
 
             if (window.cloudDb.activeRoomChannel) {
-                supabaseClient.removeChannel(window.cloudDb.activeRoomChannel);
+                const oldChannel = window.cloudDb.activeRoomChannel;
                 window.cloudDb.activeRoomChannel = null;
+                supabaseClient.removeChannel(oldChannel).catch(() => {});
             }
 
+            window.cloudDb.subscribedRoomCode = cleanCode;
             updateLiveRoomIndicator(cleanCode, 'CONNECTING');
 
             window.cloudDb.activeRoomChannel = supabaseClient
-                .channel('room_' + cleanCode)
+                .channel(`room_${cleanCode}_${Date.now()}`)
                 .on('postgres_changes', {
                     event: '*',
                     schema: 'public',
@@ -1377,9 +1461,11 @@
             },
             baseFoodExpense: 6500,
             baseFoodPayerId: '',
+            baseFoodExcludedIds: [],
             baseStayExpense: 9000,
             baseStayPayerId: '',
-            subExpenses: [], // { id, type, title, amount, payerId }
+            baseStayExcludedIds: [],
+            subExpenses: [], // { id, type, title, amount, payerId, excludedIds: [] }
             families: [],    // { id, name, color }
             members: [],     // { id, name, role, familyId, foodPct, stayPct, sponsorIds: [], manualAdvance: 0, collapsed: false, x, y }
         };
@@ -1393,6 +1479,15 @@
             initialCardX: 0,
             initialCardY: 0,
             sourceSponsorId: null
+        };
+
+        // Per-item member exclusion UI state
+        let pendingSubExcludedIds = [];
+        let expenseExclusionModalState = {
+            target: null,   // 'baseFood' | 'baseStay' | 'sub' | 'pendingSub'
+            subId: null,
+            expenseType: 'food',
+            tempExcludedIds: new Set()
         };
 
         function getMemberCardHeight(member) {
@@ -1559,8 +1654,11 @@
             appState.subExpenses = [];
             appState.baseFoodExpense = 0;
             appState.baseFoodPayerId = '';
+            appState.baseFoodExcludedIds = [];
             appState.baseStayExpense = 0;
             appState.baseStayPayerId = '';
+            appState.baseStayExcludedIds = [];
+            pendingSubExcludedIds = [];
             document.getElementById('baseFoodInput').value = 0;
             document.getElementById('baseStayInput').value = 0;
             cancelActiveConnection();
@@ -1599,10 +1697,15 @@
         }
 
         async function deleteSavedTrip(tripId) {
+            if (!confirm('ยืนยันการลบทริปนี้ออกจากฐานข้อมูลใช่หรือไม่?')) return;
             if (window.removeTripDoc) {
                 await window.removeTripDoc(tripId);
             }
             renderSavedTripsList();
+            const dbModal = document.getElementById('dbViewerModal');
+            if (dbModal && !dbModal.classList.contains('hidden')) {
+                renderDatabaseViewer();
+            }
             showToast('ลบทริปออกจากรายการที่บันทึกแล้ว');
         }
 
@@ -1622,9 +1725,14 @@
                 roleRates: appState.roleRates,
                 baseFoodExpense: Number(appState.baseFoodExpense) || 0,
                 baseFoodPayerId: appState.baseFoodPayerId || '',
+                baseFoodExcludedIds: Array.isArray(appState.baseFoodExcludedIds) ? appState.baseFoodExcludedIds : [],
                 baseStayExpense: Number(appState.baseStayExpense) || 0,
                 baseStayPayerId: appState.baseStayPayerId || '',
-                subExpenses: appState.subExpenses,
+                baseStayExcludedIds: Array.isArray(appState.baseStayExcludedIds) ? appState.baseStayExcludedIds : [],
+                subExpenses: (appState.subExpenses || []).map(s => ({
+                    ...s,
+                    excludedIds: Array.isArray(s.excludedIds) ? s.excludedIds : []
+                })),
                 families: appState.families,
                 members: appState.members,
                 summaryFoodTotal: Number(calc.totalFood.toFixed(2)),
@@ -1827,9 +1935,6 @@
                 const token = encodeTripToBase64Token(payload);
                 const baseUrl = getEffectiveShareBaseUrl();
                 const shareUrl = `${baseUrl}#trip=${token}`;
-                try {
-                    window.history.replaceState(null, '', `#trip=${token}`);
-                } catch (err) {}
                 copyTextToClipboard(shareUrl);
                 showToast('คัดลอกลิงก์ URL ที่มีข้อมูลทริปเรียบร้อย ส่งให้เพื่อนเปิดได้เลย!');
             } catch (e) {
@@ -1933,9 +2038,14 @@
                 appState.roleRates = found.roleRates || appState.roleRates;
                 appState.baseFoodExpense = Number(found.baseFoodExpense) || 0;
                 appState.baseFoodPayerId = found.baseFoodPayerId || '';
+                appState.baseFoodExcludedIds = Array.isArray(found.baseFoodExcludedIds) ? found.baseFoodExcludedIds : [];
                 appState.baseStayExpense = Number(found.baseStayExpense) || 0;
                 appState.baseStayPayerId = found.baseStayPayerId || '';
-                appState.subExpenses = Array.isArray(found.subExpenses) ? found.subExpenses : [];
+                appState.baseStayExcludedIds = Array.isArray(found.baseStayExcludedIds) ? found.baseStayExcludedIds : [];
+                appState.subExpenses = Array.isArray(found.subExpenses) ? found.subExpenses.map(s => ({
+                    ...s,
+                    excludedIds: Array.isArray(s.excludedIds) ? s.excludedIds : []
+                })) : [];
                 appState.families = Array.isArray(found.families) ? found.families : [];
                 appState.members = Array.isArray(found.members) ? found.members.map(m => ({
                     ...m,
@@ -2090,12 +2200,13 @@
                             </div>
 
                             <div class="bg-white p-3 rounded-xl border border-slate-200">
-                                <div class="font-bold text-slate-700 mb-1.5">3. ตารางบิลและผู้สำรองจ่าย (Expenses Table)</div>
+                                <div class="font-bold text-slate-700 mb-1.5">3. ตารางบิล ผู้สำรองจ่าย & คนที่ไม่คิดเงิน (Expenses Table)</div>
                                 <table class="w-full text-left text-[11px]">
                                     <thead>
                                         <tr class="border-b border-slate-200 text-slate-500">
                                             <th class="py-1">รายการ</th>
                                             <th class="py-1">ผู้สำรองจ่าย</th>
+                                            <th class="py-1">เว้นไม่คิดเงิน</th>
                                             <th class="py-1 text-right">จำนวนเงิน</th>
                                         </tr>
                                     </thead>
@@ -2103,17 +2214,20 @@
                                         <tr>
                                             <td class="py-1 font-medium">🍲 ค่าอาหารหลัก</td>
                                             <td class="py-1 text-emerald-700">${escapeHtml(appState.members.find(m => m.id === appState.baseFoodPayerId)?.name || '-')}</td>
+                                            <td class="py-1 text-rose-600">${escapeHtml((appState.baseFoodExcludedIds || []).map(id => appState.members.find(m => m.id === id)?.name).filter(Boolean).join(', ') || 'คิดทุกคน')}</td>
                                             <td class="py-1 text-right font-semibold">${formatCurrency(appState.baseFoodExpense)}</td>
                                         </tr>
                                         <tr>
                                             <td class="py-1 font-medium">🏨 ค่าที่พักหลัก</td>
                                             <td class="py-1 text-emerald-700">${escapeHtml(appState.members.find(m => m.id === appState.baseStayPayerId)?.name || '-')}</td>
+                                            <td class="py-1 text-rose-600">${escapeHtml((appState.baseStayExcludedIds || []).map(id => appState.members.find(m => m.id === id)?.name).filter(Boolean).join(', ') || 'คิดทุกคน')}</td>
                                             <td class="py-1 text-right font-semibold">${formatCurrency(appState.baseStayExpense)}</td>
                                         </tr>
                                         ${appState.subExpenses.map(s => `
                                             <tr>
                                                 <td class="py-1">${s.type === 'food' ? '🍲' : '🏨'} ${escapeHtml(s.title)}</td>
                                                 <td class="py-1 text-emerald-700">${escapeHtml(appState.members.find(m => m.id === s.payerId)?.name || '-')}</td>
+                                                <td class="py-1 text-rose-600">${escapeHtml((s.excludedIds || []).map(id => appState.members.find(m => m.id === id)?.name).filter(Boolean).join(', ') || 'คิดทุกคน')}</td>
                                                 <td class="py-1 text-right font-semibold">${formatCurrency(s.amount)}</td>
                                             </tr>
                                         `).join('')}
@@ -2158,7 +2272,7 @@
                                         <td class="p-2.5 text-slate-500">${docItem.updatedAt ? new Date(docItem.updatedAt).toLocaleString('th-TH') : '-'}</td>
                                         <td class="p-2.5 text-right space-x-1">
                                             <button onclick="loadTripFromSaved('${docItem.id}'); closeDatabaseViewerModal();" class="px-2 py-1 rounded bg-indigo-600 text-white text-[10px] font-medium">โหลด</button>
-                                            <button onclick="deleteSavedTrip('${docItem.id}'); renderDatabaseViewer();" class="px-2 py-1 rounded bg-rose-50 text-rose-600 text-[10px] font-medium">ลบ</button>
+                                            <button onclick="deleteSavedTrip('${docItem.id}')" class="px-2 py-1 rounded bg-rose-50 text-rose-600 text-[10px] font-medium">ลบ</button>
                                         </td>
                                     </tr>
                                 `).join('')}
@@ -2216,7 +2330,10 @@
                         appState.families = [];
                         appState.subExpenses = [];
                         appState.baseFoodExpense = 0;
+                        appState.baseFoodExcludedIds = [];
                         appState.baseStayExpense = 0;
+                        appState.baseStayExcludedIds = [];
+                        pendingSubExcludedIds = [];
                         document.getElementById('baseFoodInput').value = 0;
                         document.getElementById('baseStayInput').value = 0;
                         updateAllViews();
@@ -2313,6 +2430,10 @@
 
         function loadDemoData(isInitial = false) {
             if (!isInitial) {
+                const hasExistingData = appState.members.length > 0 || appState.subExpenses.length > 0 || appState.baseFoodExpense > 0 || appState.baseStayExpense > 0;
+                if (hasExistingData && !confirm(`ต้องการโหลดข้อมูลตัวอย่างทับข้อมูลในห้อง "${appState.shareRoomCode}" ใช่หรือไม่? (ทุกคนในห้องนี้จะเห็นการเปลี่ยนแปลงทันที)`)) {
+                    return;
+                }
                 // Keep user's current room code when loading demo data into their active room
                 const activeCode = normalizeRoomCode(appState.shareRoomCode || 'TRIP-6152');
                 appState.shareRoomCode = activeCode;
@@ -2330,8 +2451,11 @@
             };
             appState.baseFoodExpense = 0;
             appState.baseFoodPayerId = '';
+            appState.baseFoodExcludedIds = [];
             appState.baseStayExpense = 10000;
             appState.baseStayPayerId = 'm_1793530433376_23'; // หลิน สำรองจ่ายค่าที่พัก 10,000 บาท
+            appState.baseStayExcludedIds = [];
+            pendingSubExcludedIds = [];
 
             appState.subExpenses = [];
 
@@ -2430,12 +2554,19 @@
         }
 
         function clearBoard() {
+            const hasExistingData = appState.members.length > 0 || appState.subExpenses.length > 0 || appState.baseFoodExpense > 0 || appState.baseStayExpense > 0;
+            if (hasExistingData && !confirm(`ยืนยันการล้างข้อมูลสมาชิกและบิลทั้งหมดในห้อง "${appState.shareRoomCode}" ใช่หรือไม่? (ทุกคนในห้องจะถูกล้างพร้อมกัน)`)) {
+                return;
+            }
             appState.members = [];
             appState.subExpenses = [];
             appState.baseFoodExpense = 0;
             appState.baseFoodPayerId = '';
+            appState.baseFoodExcludedIds = [];
             appState.baseStayExpense = 0;
             appState.baseStayPayerId = '';
+            appState.baseStayExcludedIds = [];
+            pendingSubExcludedIds = [];
             document.getElementById('baseFoodInput').value = 0;
             document.getElementById('baseStayInput').value = 0;
             cancelActiveConnection();
@@ -2575,6 +2706,12 @@
             });
         }
 
+        function sanitizeExcludedIds(excludedIds) {
+            if (!Array.isArray(excludedIds)) return [];
+            const validIds = new Set(appState.members.map(m => m.id));
+            return Array.from(new Set(excludedIds.filter(id => validIds.has(id))));
+        }
+
         function calculateTripShares() {
             const totalFood = getTotalFoodExpense();
             const totalStay = getTotalStayExpense();
@@ -2583,35 +2720,84 @@
             const totalFoodWeight = appState.members.reduce((sum, m) => sum + Math.max(0, Number(m.foodPct) || 0), 0);
             const totalStayWeight = appState.members.reduce((sum, m) => sum + Math.max(0, Number(m.stayPct) || 0), 0);
 
+            // Clean stale excluded IDs
+            appState.baseFoodExcludedIds = sanitizeExcludedIds(appState.baseFoodExcludedIds);
+            appState.baseStayExcludedIds = sanitizeExcludedIds(appState.baseStayExcludedIds);
+            appState.subExpenses.forEach(sub => {
+                sub.excludedIds = sanitizeExcludedIds(sub.excludedIds);
+            });
+
             const resultsMap = {};
 
-            // 1. Base individual shares + initialize advance paid tracking
+            // 1. Initialize per-member result buckets & advance paid tracking
             appState.members.forEach(m => {
                 if (!Array.isArray(m.sponsorIds)) m.sponsorIds = [];
                 m.sponsorIds = m.sponsorIds.filter(sid => appState.members.some(x => x.id === sid));
-
-                const foodWeight = Math.max(0, Number(m.foodPct) || 0);
-                const stayWeight = Math.max(0, Number(m.stayPct) || 0);
-
-                const ownFoodCost = totalFoodWeight > 0 ? (totalFood * (foodWeight / totalFoodWeight)) : 0;
-                const ownStayCost = totalStayWeight > 0 ? (totalStay * (stayWeight / totalStayWeight)) : 0;
-                const ownTotalCost = ownFoodCost + ownStayCost;
 
                 const manualAdv = Math.max(0, Number(m.manualAdvance) || 0);
 
                 resultsMap[m.id] = {
                     member: m,
-                    ownFoodCost,
-                    ownStayCost,
-                    ownTotalCost,
+                    ownFoodCost: 0,
+                    ownStayCost: 0,
+                    ownTotalCost: 0,
                     netFoodPay: 0,
                     netStayPay: 0,
                     netTotalPay: 0,
                     advancePaid: manualAdv,
                     advanceItems: manualAdv > 0 ? [`สำรองจ่ายส่วนตัว (${formatCurrency(manualAdv)})`] : [],
                     settlementBalance: 0, // > 0 means needs to pay more, < 0 means receives refund
-                    coveredDependents: []
+                    coveredDependents: [],
+                    excludedItemNames: [],
+                    itemBreakdown: []
                 };
+            });
+
+            // 1B. Allocate each expense item only to its non-excluded members using their % weights
+            let unallocatedTotal = 0;
+
+            function allocateExpenseItem(amount, type, excludedIds, itemTitle) {
+                const amt = Number(amount) || 0;
+                if (amt <= 0) return;
+
+                const exclSet = new Set(Array.isArray(excludedIds) ? excludedIds : []);
+
+                // Track excluded items per member for clear breakdown display
+                appState.members.forEach(m => {
+                    if (exclSet.has(m.id) && resultsMap[m.id]) {
+                        resultsMap[m.id].excludedItemNames.push(itemTitle);
+                    }
+                });
+
+                const eligibleMembers = appState.members.filter(m => !exclSet.has(m.id));
+                const eligibleWeight = eligibleMembers.reduce((sum, m) => {
+                    const pct = type === 'food' ? m.foodPct : m.stayPct;
+                    return sum + Math.max(0, Number(pct) || 0);
+                }, 0);
+
+                if (eligibleWeight <= 0) {
+                    unallocatedTotal += amt;
+                    return;
+                }
+
+                eligibleMembers.forEach(m => {
+                    const pct = type === 'food' ? m.foodPct : m.stayPct;
+                    const weight = Math.max(0, Number(pct) || 0);
+                    if (weight <= 0) return;
+                    const share = amt * (weight / eligibleWeight);
+                    const rec = resultsMap[m.id];
+                    if (!rec) return;
+                    if (type === 'food') rec.ownFoodCost += share;
+                    else rec.ownStayCost += share;
+                    rec.ownTotalCost += share;
+                    rec.itemBreakdown.push({ title: itemTitle, type, share });
+                });
+            }
+
+            allocateExpenseItem(appState.baseFoodExpense, 'food', appState.baseFoodExcludedIds, 'ค่าอาหารหลัก');
+            allocateExpenseItem(appState.baseStayExpense, 'stay', appState.baseStayExcludedIds, 'ค่าที่พักหลัก');
+            appState.subExpenses.forEach(sub => {
+                allocateExpenseItem(sub.amount, sub.type, sub.excludedIds, sub.title);
             });
 
             // 2. Accumulate Advance Payments from Base Food, Base Stay, and Sub-Expenses
@@ -2651,6 +2837,7 @@
                 totalFood,
                 totalStay,
                 grandTotal,
+                unallocatedTotal,
                 totalAdvanceAll,
                 totalFoodWeight,
                 totalStayWeight,
@@ -2899,8 +3086,14 @@
             });
             if (appState.baseFoodPayerId === memberId) appState.baseFoodPayerId = '';
             if (appState.baseStayPayerId === memberId) appState.baseStayPayerId = '';
+            appState.baseFoodExcludedIds = (appState.baseFoodExcludedIds || []).filter(id => id !== memberId);
+            appState.baseStayExcludedIds = (appState.baseStayExcludedIds || []).filter(id => id !== memberId);
+            pendingSubExcludedIds = (pendingSubExcludedIds || []).filter(id => id !== memberId);
             appState.subExpenses.forEach(s => {
                 if (s.payerId === memberId) s.payerId = '';
+                if (Array.isArray(s.excludedIds)) {
+                    s.excludedIds = s.excludedIds.filter(id => id !== memberId);
+                }
             });
 
             appState.members = appState.members.filter(m => m.id !== memberId);
@@ -2931,8 +3124,8 @@
         }
 
         function handleBaseExpenseChange() {
-            appState.baseFoodExpense = Number(document.getElementById('baseFoodInput').value) || 0;
-            appState.baseStayExpense = Number(document.getElementById('baseStayInput').value) || 0;
+            appState.baseFoodExpense = Math.max(0, Number(document.getElementById('baseFoodInput').value) || 0);
+            appState.baseStayExpense = Math.max(0, Number(document.getElementById('baseStayInput').value) || 0);
             const foodPayerEl = document.getElementById('baseFoodPayerSelect');
             const stayPayerEl = document.getElementById('baseStayPayerSelect');
             if (foodPayerEl) appState.baseFoodPayerId = foodPayerEl.value || '';
@@ -2960,11 +3153,13 @@
                 type,
                 title,
                 amount,
-                payerId
+                payerId,
+                excludedIds: sanitizeExcludedIds(pendingSubExcludedIds)
             });
 
             titleEl.value = '';
             amountEl.value = '';
+            pendingSubExcludedIds = [];
             updateAllViews();
         }
 
@@ -3145,6 +3340,11 @@
             // Allow pressing Escape to exit Fullscreen Expanded Board Mode
             window.addEventListener('keydown', (e) => {
                 if (e.key === 'Escape') {
+                    const exclModal = document.getElementById('expenseExclusionModal');
+                    if (exclModal && !exclModal.classList.contains('hidden')) {
+                        closeExpenseExclusionModal();
+                        return;
+                    }
                     const section = document.getElementById('mobilePanel_board');
                     if (section && section.classList.contains('board-expanded-mode')) {
                         toggleExpandBoardMode(false);
@@ -3258,8 +3458,14 @@
             e.stopPropagation();
 
             if (dragState.sourceSponsorId) {
+                dragState.justCompletedLinkAt = Date.now();
                 connectSponsorToDependent(dragState.sourceSponsorId, dependentId);
                 cancelActiveConnection();
+                return;
+            }
+
+            // Ignore synthetic click immediately following a drag-drop pointerup connection
+            if (dragState.justCompletedLinkAt && (Date.now() - dragState.justCompletedLinkAt) < 350) {
                 return;
             }
 
@@ -3267,7 +3473,7 @@
             if (member && member.sponsorIds && member.sponsorIds.length > 0) {
                 openPersonEditModal(dependentId);
             } else {
-                showToast('แตะปุ่ม "ดูแลจ่ายให้ ●" ด้านล่างการ์ดผู้ปกครองก่อน แล้วแตะจุดนี้เพื่อเชื่อม');
+                showToast('แตะปุ่ม "ดูแลให้ ●" ด้านล่างการ์ดผู้ปกครองก่อน แล้วแตะจุดนี้เพื่อเชื่อม');
             }
         }
 
@@ -3383,6 +3589,15 @@
             document.getElementById('stayTotalDisplay').textContent = formatShortCurrency(calc.totalStay);
 
             document.getElementById('grandTotalValue').textContent = formatCurrency(calc.grandTotal);
+            const unallocBanner = document.getElementById('unallocatedWarningBanner');
+            if (unallocBanner) {
+                if (calc.unallocatedTotal > 0.01) {
+                    unallocBanner.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i>มียอด <strong>${formatCurrency(calc.unallocatedTotal)}</strong> ที่ยังไม่มีผู้ร่วมหาร (เว้นทุกคน หรือสัดส่วนรวม 0%)`;
+                    unallocBanner.classList.remove('hidden');
+                } else {
+                    unallocBanner.classList.add('hidden');
+                }
+            }
             document.getElementById('summaryFoodValue').textContent = formatShortCurrency(calc.totalFood);
             document.getElementById('summaryStayValue').textContent = formatShortCurrency(calc.totalStay);
             document.getElementById('summaryAdvanceValue').textContent = formatShortCurrency(calc.totalAdvanceAll);
@@ -3390,6 +3605,7 @@
             const badge = document.getElementById('summaryTripNameBadge');
             if (badge) badge.textContent = appState.tripName;
 
+            renderExpenseExclusionBadges();
             renderSubExpenseList();
             renderRateQuickSummary();
 
@@ -3598,6 +3814,62 @@
             zoneLayer.innerHTML = zonesHtml;
         }
 
+        function formatExclusionLabel(excludedIds) {
+            const validExcl = sanitizeExcludedIds(excludedIds);
+            const total = appState.members.length;
+            if (total === 0) return { hasExcl: false, text: '👥 ยังไม่มีสมาชิก', includedCount: 0, excludedNames: [] };
+            if (validExcl.length === 0) {
+                return { hasExcl: false, text: `👥 ร่วมหารทุกคน (${total}/${total})`, includedCount: total, excludedNames: [] };
+            }
+            const includedCount = total - validExcl.length;
+            const excludedNames = validExcl
+                .map(id => appState.members.find(m => m.id === id)?.name)
+                .filter(Boolean);
+            const shortNames = excludedNames.length <= 2
+                ? excludedNames.join(', ')
+                : `${excludedNames.slice(0, 2).join(', ')} +${excludedNames.length - 2}`;
+            return {
+                hasExcl: true,
+                text: includedCount === 0
+                    ? `⚠️ ไม่คิดเงินทุกคน (0/${total})`
+                    : `🚫 เว้น: ${shortNames} (หาร ${includedCount}/${total})`,
+                includedCount,
+                excludedNames
+            };
+        }
+
+        function renderExpenseExclusionBadges() {
+            const foodInfo = formatExclusionLabel(appState.baseFoodExcludedIds);
+            const foodEl = document.getElementById('baseFoodExclusionSummary');
+            if (foodEl) {
+                foodEl.textContent = foodInfo.text;
+                foodEl.className = foodInfo.hasExcl
+                    ? 'text-[10px] text-rose-700 font-semibold truncate'
+                    : 'text-[10px] text-orange-700/90 truncate';
+            }
+
+            const stayInfo = formatExclusionLabel(appState.baseStayExcludedIds);
+            const stayEl = document.getElementById('baseStayExclusionSummary');
+            if (stayEl) {
+                stayEl.textContent = stayInfo.text;
+                stayEl.className = stayInfo.hasExcl
+                    ? 'text-[10px] text-rose-700 font-semibold truncate'
+                    : 'text-[10px] text-sky-700/90 truncate';
+            }
+
+            pendingSubExcludedIds = sanitizeExcludedIds(pendingSubExcludedIds);
+            const pendInfo = formatExclusionLabel(pendingSubExcludedIds);
+            const pendEl = document.getElementById('pendingSubExclusionSummary');
+            if (pendEl) {
+                pendEl.textContent = pendInfo.hasExcl
+                    ? `บิลนี้ ${pendInfo.text}`
+                    : `👥 บิลนี้: ร่วมหารทุกคน`;
+                pendEl.className = pendInfo.hasExcl
+                    ? 'text-[10px] text-rose-700 font-semibold truncate'
+                    : 'text-[10px] text-slate-600 truncate';
+            }
+        }
+
         function renderSubExpenseList() {
             const container = document.getElementById('subExpenseList');
             if (appState.subExpenses.length === 0) {
@@ -3607,24 +3879,247 @@
 
             container.innerHTML = appState.subExpenses.map(item => {
                 const payer = item.payerId ? appState.members.find(m => m.id === item.payerId) : null;
+                const exclInfo = formatExclusionLabel(item.excludedIds);
                 return `
-                    <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70">
-                        <div class="min-w-0 pr-2">
-                            <div class="flex items-center gap-1 truncate">
-                                <span>${item.type === 'food' ? '🍲' : '🏨'}</span>
-                                <span class="truncate font-medium text-slate-700">${escapeHtml(item.title)}</span>
+                    <div class="px-2.5 py-1.5 rounded-lg bg-slate-50 border ${exclInfo.hasExcl ? 'border-rose-200 bg-rose-50/30' : 'border-slate-200/70'} space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="min-w-0 pr-1">
+                                <div class="flex items-center gap-1 truncate">
+                                    <span>${item.type === 'food' ? '🍲' : '🏨'}</span>
+                                    <span class="truncate font-medium text-slate-700">${escapeHtml(item.title)}</span>
+                                </div>
+                                ${payer ? `<div class="text-[10px] text-emerald-600 font-medium">💳 สำรองจ่ายโดย: ${escapeHtml(payer.name)}</div>` : ''}
                             </div>
-                            ${payer ? `<div class="text-[10px] text-emerald-600 font-medium">💳 สำรองจ่ายโดย: ${escapeHtml(payer.name)}</div>` : ''}
+                            <div class="flex items-center gap-2 shrink-0">
+                                <span class="font-semibold text-slate-800">฿${Number(item.amount).toLocaleString()}</span>
+                                <button onclick="removeSubExpenseItem('${item.id}')" class="text-slate-400 hover:text-rose-500" title="ลบรายการ">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
                         </div>
-                        <div class="flex items-center gap-2 shrink-0">
-                            <span class="font-semibold text-slate-800">฿${Number(item.amount).toLocaleString()}</span>
-                            <button onclick="removeSubExpenseItem('${item.id}')" class="text-slate-400 hover:text-rose-500">
-                                <i class="fa-solid fa-xmark"></i>
+                        <div class="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-200/60">
+                            <span class="text-[10px] truncate ${exclInfo.hasExcl ? 'text-rose-700 font-semibold' : 'text-slate-500'}">${escapeHtml(exclInfo.text)}</span>
+                            <button type="button" onclick="openExpenseExclusionModal('sub', '${item.id}')"
+                                class="px-1.5 py-0.5 rounded-md bg-white hover:bg-indigo-50 text-indigo-700 border border-slate-200 hover:border-indigo-200 text-[9.5px] font-medium shrink-0 flex items-center gap-1 transition">
+                                <i class="fa-solid fa-user-slash text-[8.5px]"></i> ${exclInfo.hasExcl ? 'แก้ไขคนเว้น' : 'เว้นบางคน'}
                             </button>
                         </div>
                     </div>
                 `;
             }).join('');
+        }
+
+        /**************************************************************
+         * EXPENSE EXCLUSION MODAL (SELECT WHO TO EXCLUDE PER ITEM)
+         **************************************************************/
+        function openExpenseExclusionModal(target, subId = null) {
+            if (appState.members.length === 0) {
+                showToast('กรุณาเพิ่มสมาชิกในทริปก่อนเลือกผู้ร่วมหาร');
+                return;
+            }
+
+            let title = '';
+            let amount = 0;
+            let expenseType = 'food';
+            let currentExcluded = [];
+
+            if (target === 'baseFood') {
+                title = '🍲 ค่าอาหารหลัก';
+                amount = Number(appState.baseFoodExpense) || 0;
+                expenseType = 'food';
+                currentExcluded = appState.baseFoodExcludedIds || [];
+            } else if (target === 'baseStay') {
+                title = '🏨 ค่าที่พักหลัก';
+                amount = Number(appState.baseStayExpense) || 0;
+                expenseType = 'stay';
+                currentExcluded = appState.baseStayExcludedIds || [];
+            } else if (target === 'pendingSub') {
+                const subType = document.getElementById('subItemType')?.value || 'food';
+                const subTitle = document.getElementById('subItemTitle')?.value.trim() || (subType === 'food' ? 'บิลอาหารใหม่' : 'บิลที่พักใหม่');
+                title = `${subType === 'food' ? '🍲' : '🏨'} ${subTitle} (บิลใหม่)`;
+                amount = Number(document.getElementById('subItemAmount')?.value) || 0;
+                expenseType = subType;
+                currentExcluded = pendingSubExcludedIds || [];
+            } else if (target === 'sub') {
+                const item = appState.subExpenses.find(s => s.id === subId);
+                if (!item) return;
+                title = `${item.type === 'food' ? '🍲' : '🏨'} ${item.title}`;
+                amount = Number(item.amount) || 0;
+                expenseType = item.type;
+                currentExcluded = item.excludedIds || [];
+            }
+
+            expenseExclusionModalState = {
+                target,
+                subId,
+                expenseType,
+                tempExcludedIds: new Set(sanitizeExcludedIds(currentExcluded))
+            };
+
+            const subtitleEl = document.getElementById('expenseExclusionSubtitle');
+            if (subtitleEl) {
+                subtitleEl.textContent = amount > 0
+                    ? `${title} • ยอด ${formatShortCurrency(amount)}`
+                    : `${title} • ติ๊กออกสำหรับคนที่ไม่ต้องร่วมจ่ายรายการนี้`;
+            }
+
+            renderExpenseExclusionModalBody();
+            const modal = document.getElementById('expenseExclusionModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeExpenseExclusionModal() {
+            const modal = document.getElementById('expenseExclusionModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function toggleExpenseMemberExclusion(memberId) {
+            const set = expenseExclusionModalState.tempExcludedIds;
+            if (set.has(memberId)) set.delete(memberId);
+            else set.add(memberId);
+            renderExpenseExclusionModalBody();
+        }
+
+        function setExpenseExclusionPreset(preset) {
+            const set = expenseExclusionModalState.tempExcludedIds;
+            set.clear();
+            if (preset === 'exclude_child') {
+                appState.members.filter(m => m.role === 'child').forEach(m => set.add(m.id));
+            } else if (preset === 'exclude_senior') {
+                appState.members.filter(m => m.role === 'senior').forEach(m => set.add(m.id));
+            } else if (preset === 'none') {
+                appState.members.forEach(m => set.add(m.id));
+            }
+            renderExpenseExclusionModalBody();
+        }
+
+        function toggleExpenseFamilyExclusion(familyId) {
+            const famMembers = appState.members.filter(m => m.familyId === familyId);
+            if (famMembers.length === 0) return;
+            const set = expenseExclusionModalState.tempExcludedIds;
+            const allExcluded = famMembers.every(m => set.has(m.id));
+            famMembers.forEach(m => {
+                if (allExcluded) set.delete(m.id);
+                else set.add(m.id);
+            });
+            renderExpenseExclusionModalBody();
+        }
+
+        function renderExpenseExclusionModalBody() {
+            const set = expenseExclusionModalState.tempExcludedIds;
+            const isFood = expenseExclusionModalState.expenseType === 'food';
+
+            // 1. Render family quick-toggle chips
+            const famChipsEl = document.getElementById('expenseExclusionFamilyChips');
+            if (famChipsEl) {
+                const activeFams = appState.families.filter(f => appState.members.some(m => m.familyId === f.id));
+                if (activeFams.length === 0) {
+                    famChipsEl.innerHTML = '';
+                } else {
+                    famChipsEl.innerHTML = `<span class="text-slate-400 font-medium">สลับทั้งบ้าน:</span>` + activeFams.map(f => {
+                        const famMembers = appState.members.filter(m => m.familyId === f.id);
+                        const allExcluded = famMembers.every(m => set.has(m.id));
+                        return `
+                            <button type="button" onclick="toggleExpenseFamilyExclusion('${f.id}')"
+                                class="px-2 py-0.5 rounded-full border transition font-medium ${
+                                    allExcluded
+                                    ? 'bg-rose-50 text-rose-700 border-rose-300 line-through'
+                                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                                }">
+                                🏠 ${escapeHtml(f.name)}
+                            </button>
+                        `;
+                    }).join('');
+                }
+            }
+
+            // 2. Render member checklist
+            const listEl = document.getElementById('expenseExclusionMembersList');
+            if (listEl) {
+                listEl.innerHTML = appState.members.map(m => {
+                    const isExcluded = set.has(m.id);
+                    const meta = ROLE_META[m.role] || ROLE_META.adult;
+                    const fam = getFamilyById(m.familyId);
+                    const pct = isFood ? m.foodPct : m.stayPct;
+
+                    return `
+                        <div role="checkbox" aria-checked="${isExcluded ? 'false' : 'true'}" onclick="toggleExpenseMemberExclusion('${m.id}')"
+                            class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border cursor-pointer transition select-none ${
+                                isExcluded
+                                ? 'bg-rose-50/70 border-rose-200 text-slate-500'
+                                : 'bg-white border-slate-200 hover:border-indigo-300 text-slate-800'
+                            }">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <input type="checkbox" ${isExcluded ? '' : 'checked'} tabindex="-1"
+                                    class="pointer-events-none rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4 shrink-0">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-bold text-xs truncate ${isExcluded ? 'line-through text-rose-700' : 'text-slate-800'}">${escapeHtml(m.name)}</span>
+                                        <span class="text-[9px] px-1.5 py-0.2 rounded border ${meta.badgeClass} shrink-0">${meta.label}</span>
+                                    </div>
+                                    <div class="text-[10px] text-slate-400 truncate">
+                                        ${fam ? `🏠 ${escapeHtml(fam.name)} • ` : ''}${isFood ? '🍲 อาหาร' : '🏨 ที่พัก'} ${pct}%
+                                    </div>
+                                </div>
+                            </div>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${
+                                isExcluded
+                                ? 'bg-rose-100 text-rose-700 border border-rose-200'
+                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            }">
+                                ${isExcluded ? 'ไม่คิดเงิน' : 'ร่วมหาร'}
+                            </span>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // 3. Live Status Bar
+            const statusEl = document.getElementById('expenseExclusionStatusBar');
+            if (statusEl) {
+                const total = appState.members.length;
+                const exclCount = set.size;
+                const inclCount = total - exclCount;
+                if (inclCount === 0) {
+                    statusEl.className = 'mt-3 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-[11px] flex items-center justify-between text-rose-700 font-semibold shrink-0';
+                    statusEl.innerHTML = `<span>⚠️ ไม่ได้เลือกผู้ร่วมหารเลย (ยอดนี้จะไม่ถูกนำไปหาร)</span>`;
+                } else {
+                    statusEl.className = 'mt-3 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] flex items-center justify-between shrink-0';
+                    statusEl.innerHTML = `
+                        <span class="text-emerald-700 font-semibold">✅ ร่วมหาร ${inclCount} คน</span>
+                        <span class="${exclCount > 0 ? 'text-rose-600 font-semibold' : 'text-slate-400'}">🚫 ไม่คิดเงิน ${exclCount} คน</span>
+                    `;
+                }
+            }
+        }
+
+        function saveExpenseExclusionModal() {
+            const { target, subId, tempExcludedIds } = expenseExclusionModalState;
+            const excludedArray = sanitizeExcludedIds(Array.from(tempExcludedIds));
+
+            if (target === 'baseFood') {
+                appState.baseFoodExcludedIds = excludedArray;
+                updateAllViews();
+            } else if (target === 'baseStay') {
+                appState.baseStayExcludedIds = excludedArray;
+                updateAllViews();
+            } else if (target === 'pendingSub') {
+                pendingSubExcludedIds = excludedArray;
+                renderExpenseExclusionBadges();
+            } else if (target === 'sub') {
+                const item = appState.subExpenses.find(s => s.id === subId);
+                if (item) {
+                    item.excludedIds = excludedArray;
+                    updateAllViews();
+                }
+            }
+
+            closeExpenseExclusionModal();
+            showToast(excludedArray.length > 0
+                ? `บันทึกแล้ว: เว้นค่าใช้จ่าย ${excludedArray.length} คน สำหรับรายการนี้`
+                : 'บันทึกแล้ว: คิดค่าใช้จ่ายทุกคนสำหรับรายการนี้');
         }
 
         function renderRateQuickSummary() {
@@ -3789,7 +4284,7 @@
                     <div class="flex justify-center -mb-2.5 relative z-30">
                         <button type="button"
                             id="sponsorPort_${m.id}"
-                            onclick="handleSponsorPortClick(event, '${m.id}')"
+                            onclick="event.stopPropagation()"
                             onpointerdown="handleSponsorPortClick(event, '${m.id}')"
                             class="connection-port px-1.5 py-0.5 rounded-full text-[8.5px] font-semibold shadow-2xs border transition flex items-center gap-1 ${
                                 isLinkingSource
@@ -4069,6 +4564,11 @@
                                     <div class="font-semibold text-sky-700">${formatCurrency(info.ownStayCost)}</div>
                                 </div>
                             </div>
+                            ${info.excludedItemNames && info.excludedItemNames.length > 0 ? `
+                                <div class="mt-1.5 text-[10px] text-rose-700 bg-rose-50 px-2 py-0.5 rounded-lg">
+                                    🚫 ไม่ร่วมหาร: <strong>${info.excludedItemNames.map(n => escapeHtml(n)).join(', ')}</strong>
+                                </div>
+                            ` : ''}
                         </div>
                     `;
                 }).join('');
@@ -4237,6 +4737,27 @@
             lines.push(`• ค่าอาหารรวม: ${formatCurrency(calc.totalFood)}`);
             lines.push(`• ค่าที่พักรวม: ${formatCurrency(calc.totalStay)}`);
             lines.push(`• ยอดรวมทั้งทริป: ${formatCurrency(calc.grandTotal)}`);
+
+            const exclNotes = [];
+            if (appState.baseFoodExpense > 0 && (appState.baseFoodExcludedIds || []).length > 0) {
+                const names = appState.baseFoodExcludedIds.map(id => appState.members.find(m => m.id === id)?.name).filter(Boolean);
+                if (names.length > 0) exclNotes.push(`  - ค่าอาหารหลัก: เว้น ${names.join(', ')}`);
+            }
+            if (appState.baseStayExpense > 0 && (appState.baseStayExcludedIds || []).length > 0) {
+                const names = appState.baseStayExcludedIds.map(id => appState.members.find(m => m.id === id)?.name).filter(Boolean);
+                if (names.length > 0) exclNotes.push(`  - ค่าที่พักหลัก: เว้น ${names.join(', ')}`);
+            }
+            appState.subExpenses.forEach(s => {
+                if (Number(s.amount) > 0 && Array.isArray(s.excludedIds) && s.excludedIds.length > 0) {
+                    const names = s.excludedIds.map(id => appState.members.find(m => m.id === id)?.name).filter(Boolean);
+                    if (names.length > 0) exclNotes.push(`  - ${s.title} (${formatShortCurrency(s.amount)}): เว้น ${names.join(', ')}`);
+                }
+            });
+            if (exclNotes.length > 0) {
+                lines.push(`🚫 รายการที่เว้นไม่คิดเงินบางคน:`);
+                exclNotes.forEach(n => lines.push(n));
+            }
+
             lines.push(`=========================`);
             lines.push(`🏠 สรุปยอดตามกลุ่มครอบครัว:`);
 
