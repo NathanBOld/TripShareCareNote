@@ -1526,6 +1526,7 @@
             baseStayExcludedIds: [],
             subExpenses: [], // { id, type, title, amount, payerId, excludedIds: [] }
             transfers: [],   // { id, fromId, toId, amount, note, createdAt }
+            transferRecipientOverrides: {}, // { [fromMemberId]: toUpfrontPayerId }
             families: [],    // { id, name, color }
             members: [],     // { id, name, role, familyId, foodPct, stayPct, sponsorIds: [], manualAdvance: 0, collapsed: false, x, y }
         };
@@ -1713,6 +1714,7 @@
             appState.families = [];
             appState.subExpenses = [];
             appState.transfers = [];
+            appState.transferRecipientOverrides = {};
             appState.baseFoodExpense = 0;
             appState.baseFoodPayerId = '';
             appState.baseFoodExcludedIds = [];
@@ -1802,6 +1804,9 @@
                     note: t.note || '',
                     createdAt: t.createdAt || Date.now()
                 })),
+                transferRecipientOverrides: (appState.transferRecipientOverrides && typeof appState.transferRecipientOverrides === 'object')
+                    ? { ...appState.transferRecipientOverrides }
+                    : {},
                 families: appState.families,
                 members: appState.members,
                 summaryFoodTotal: Number(calc.totalFood.toFixed(2)),
@@ -2123,6 +2128,9 @@
                     note: t.note || '',
                     createdAt: t.createdAt || Date.now()
                 })).filter(t => t.fromId && t.toId && t.fromId !== t.toId && t.amount > 0) : [];
+                appState.transferRecipientOverrides = (found.transferRecipientOverrides && typeof found.transferRecipientOverrides === 'object' && !Array.isArray(found.transferRecipientOverrides))
+                    ? { ...found.transferRecipientOverrides }
+                    : {};
                 appState.families = Array.isArray(found.families) ? found.families : [];
                 appState.members = Array.isArray(found.members) ? found.members.map(m => ({
                     ...m,
@@ -2440,6 +2448,7 @@
                         appState.families = [];
                         appState.subExpenses = [];
                         appState.transfers = [];
+                        appState.transferRecipientOverrides = {};
                         appState.baseFoodExpense = 0;
                         appState.baseFoodExcludedIds = [];
                         appState.baseStayExpense = 0;
@@ -2570,6 +2579,7 @@
 
             appState.subExpenses = [];
             appState.transfers = [];
+            appState.transferRecipientOverrides = {};
 
             appState.families = [
                 { id: 'fam_1793528892784', name: 'บ้านบุราสิริ', color: 'indigo' },
@@ -2673,6 +2683,7 @@
             appState.members = [];
             appState.subExpenses = [];
             appState.transfers = [];
+            appState.transferRecipientOverrides = {};
             appState.baseFoodExpense = 0;
             appState.baseFoodPayerId = '';
             appState.baseFoodExcludedIds = [];
@@ -2979,6 +2990,8 @@
                 totalTransferred,
                 totalFoodWeight,
                 totalStayWeight,
+                upfrontPayers: transferPlan.upfrontPayers,
+                activeTransferOverrides: transferPlan.activeTransferOverrides,
                 recommendedTransfers: transferPlan.recommendedTransfers,
                 remainingPoolPayments: transferPlan.remainingPoolPayments,
                 excessCreditors: transferPlan.excessCreditors,
@@ -2988,15 +3001,106 @@
             };
         }
 
+        function wouldCreateTransferOverrideCycle(overridesMap, fromId, toId) {
+            if (!fromId || !toId || fromId === toId) return true;
+            let curr = toId;
+            const visited = new Set([fromId]);
+            while (curr) {
+                if (visited.has(curr)) return true;
+                visited.add(curr);
+                curr = overridesMap[curr];
+            }
+            return false;
+        }
+
         function computeRecommendedTransfers(resultsMap, allocatedTotal, totalAdvanceAll) {
             const EPS = 0.01;
+            const memberMap = {};
+            appState.members.forEach(m => { memberMap[m.id] = m; });
+
+            // Eligible custom recipients = ONLY members who actually paid upfront (advancePaid > 0)
+            const upfrontPayers = appState.members
+                .filter(m => resultsMap[m.id] && resultsMap[m.id].advancePaid > EPS)
+                .sort((a, b) => (resultsMap[b.id].advancePaid || 0) - (resultsMap[a.id].advancePaid || 0))
+                .map(m => ({
+                    id: m.id,
+                    name: m.name,
+                    advancePaid: resultsMap[m.id].advancePaid,
+                    settlementBalance: resultsMap[m.id].settlementBalance
+                }));
+            const upfrontPayerIds = new Set(upfrontPayers.map(p => p.id));
+
+            // Sanitize stored recipient overrides (must be valid member -> valid upfront payer, non-cyclic)
+            const rawOverrides = (appState.transferRecipientOverrides && typeof appState.transferRecipientOverrides === 'object')
+                ? appState.transferRecipientOverrides
+                : {};
+            const cleanOverrides = {};
+            Object.entries(rawOverrides).forEach(([fromId, toId]) => {
+                if (memberMap[fromId] && upfrontPayerIds.has(toId) && fromId !== toId) {
+                    if (!wouldCreateTransferOverrideCycle(cleanOverrides, fromId, toId)) {
+                        cleanOverrides[fromId] = toId;
+                    }
+                }
+            });
+            appState.transferRecipientOverrides = cleanOverrides;
+
+            // Working balances copy (so custom recipient routing recalculates everyone else automatically)
+            const workingBal = {};
+            appState.members.forEach(m => {
+                workingBal[m.id] = resultsMap[m.id] ? resultsMap[m.id].settlementBalance : 0;
+            });
+
+            // 1. Apply custom recipient overrides in topological order (leaves first)
+            const overrideNodes = Object.keys(cleanOverrides);
+            const inDegree = {};
+            overrideNodes.forEach(id => { inDegree[id] = 0; });
+            overrideNodes.forEach(fromId => {
+                const toId = cleanOverrides[fromId];
+                if (Object.prototype.hasOwnProperty.call(inDegree, toId)) {
+                    inDegree[toId] += 1;
+                }
+            });
+
+            const queue = overrideNodes
+                .filter(id => inDegree[id] === 0)
+                .sort((a, b) => (workingBal[b] || 0) - (workingBal[a] || 0));
+
+            const recommendedTransfers = [];
+            const activeTransferOverrides = {};
+
+            while (queue.length > 0) {
+                const fromId = queue.shift();
+                const toId = cleanOverrides[fromId];
+
+                if (workingBal[fromId] > EPS) {
+                    const amt = workingBal[fromId];
+                    recommendedTransfers.push({
+                        fromId,
+                        fromName: memberMap[fromId].name,
+                        toId,
+                        toName: memberMap[toId].name,
+                        amount: Math.round(amt * 100) / 100,
+                        isCustomRecipient: true
+                    });
+                    activeTransferOverrides[fromId] = toId;
+                    workingBal[fromId] -= amt;
+                    workingBal[toId] += amt;
+                }
+
+                if (Object.prototype.hasOwnProperty.call(inDegree, toId)) {
+                    inDegree[toId] -= 1;
+                    if (inDegree[toId] === 0) {
+                        queue.push(toId);
+                    }
+                }
+            }
+
+            // 2. Greedy matching on remaining working balances (minimizes remaining transfer count)
             const debtors = [];
             const creditors = [];
 
             appState.members.forEach(m => {
-                const rec = resultsMap[m.id];
-                if (!rec) return;
-                const bal = rec.settlementBalance;
+                const bal = workingBal[m.id] || 0;
                 if (bal > EPS) {
                     debtors.push({ id: m.id, name: m.name, amount: bal });
                 } else if (bal < -EPS) {
@@ -3004,11 +3108,9 @@
                 }
             });
 
-            // Sort largest first to minimize total number of transactions
             debtors.sort((a, b) => b.amount - a.amount);
             creditors.sort((a, b) => b.amount - a.amount);
 
-            const recommendedTransfers = [];
             let i = 0;
             let j = 0;
             while (i < debtors.length && j < creditors.length) {
@@ -3022,7 +3124,8 @@
                         fromName: d.name,
                         toId: c.id,
                         toName: c.name,
-                        amount: Math.round(amt * 100) / 100
+                        amount: Math.round(amt * 100) / 100,
+                        isCustomRecipient: false
                     });
                 }
 
@@ -3057,6 +3160,8 @@
                 excessCreditors.length === 0;
 
             return {
+                upfrontPayers,
+                activeTransferOverrides,
                 recommendedTransfers,
                 remainingPoolPayments,
                 excessCreditors,
@@ -3316,6 +3421,14 @@
                 }
             });
             appState.transfers = (appState.transfers || []).filter(t => t.fromId !== memberId && t.toId !== memberId);
+            if (appState.transferRecipientOverrides && typeof appState.transferRecipientOverrides === 'object') {
+                delete appState.transferRecipientOverrides[memberId];
+                Object.keys(appState.transferRecipientOverrides).forEach(k => {
+                    if (appState.transferRecipientOverrides[k] === memberId) {
+                        delete appState.transferRecipientOverrides[k];
+                    }
+                });
+            }
 
             appState.members = appState.members.filter(m => m.id !== memberId);
             if (dragState.sourceSponsorId === memberId) {
@@ -4750,6 +4863,92 @@
             showToast(`บันทึกการโอน: ${fromMember.name} ➔ ${toMember.name} ${formatShortCurrency(amount)} แล้ว`);
         }
 
+        function changeRecommendedRecipient(fromId, newToId) {
+            if (!fromId) return;
+            if (!appState.transferRecipientOverrides || typeof appState.transferRecipientOverrides !== 'object') {
+                appState.transferRecipientOverrides = {};
+            }
+
+            if (!newToId) {
+                delete appState.transferRecipientOverrides[fromId];
+                updateAllViews();
+                showToast('รีเซ็ตผู้รับโอนกลับเป็นแบบอัตโนมัติแล้ว');
+                return;
+            }
+
+            if (fromId === newToId) {
+                showToast('ผู้โอนและผู้รับโอนต้องเป็นคนละคนกัน');
+                updateAllViews();
+                return;
+            }
+
+            const calc = calculateTripShares();
+            const isUpfrontPayer = (calc.upfrontPayers || []).some(p => p.id === newToId);
+            if (!isUpfrontPayer) {
+                showToast('เลือกคนรับโอนได้เฉพาะคนที่มีรายการสำรองจ่ายเท่านั้น');
+                updateAllViews();
+                return;
+            }
+
+            // Check cycle against existing overrides
+            const nextOverrides = { ...appState.transferRecipientOverrides, [fromId]: newToId };
+            if (wouldCreateTransferOverrideCycle(nextOverrides, fromId, newToId)) {
+                // Break opposing override automatically if user explicitly reverses direction (e.g., A->B when B->A)
+                if (appState.transferRecipientOverrides[newToId] === fromId) {
+                    delete appState.transferRecipientOverrides[newToId];
+                } else {
+                    showToast('ไม่สามารถเลือกคนรับโอนที่วนเป็นวงกลมได้ กรุณาเปลี่ยนหรือรีเซ็ตคู่อื่นก่อน');
+                    updateAllViews();
+                    return;
+                }
+            }
+
+            appState.transferRecipientOverrides[fromId] = newToId;
+            updateAllViews();
+
+            const fromName = appState.members.find(m => m.id === fromId)?.name || '';
+            const toName = appState.members.find(m => m.id === newToId)?.name || '';
+            showToast(`เปลี่ยนคนรับโอนของ ${fromName} เป็น ${toName} และคำนวณคำแนะนำใหม่แล้ว`);
+        }
+
+        function setGlobalRecommendedRecipient(mainToId) {
+            if (!mainToId) {
+                resetTransferRecipientOverrides();
+                return;
+            }
+            const calc = calculateTripShares();
+            const target = (calc.upfrontPayers || []).find(p => p.id === mainToId);
+            if (!target) {
+                showToast('เลือกได้เฉพาะคนที่มีรายการสำรองจ่ายเท่านั้น');
+                return;
+            }
+
+            const nextOverrides = {};
+            appState.members.forEach(m => {
+                const bal = calc.byMember[m.id]?.settlementBalance || 0;
+                if (m.id !== mainToId && bal > 0.01) {
+                    nextOverrides[m.id] = mainToId;
+                }
+            });
+            appState.transferRecipientOverrides = nextOverrides;
+            updateAllViews();
+            showToast(`ตั้งผู้รับโอนหลักเป็น "${target.name}" และคำนวณแผนการโอนใหม่แล้ว`);
+        }
+
+        function clearTransferRecipientOverride(fromId) {
+            if (appState.transferRecipientOverrides && appState.transferRecipientOverrides[fromId]) {
+                delete appState.transferRecipientOverrides[fromId];
+                updateAllViews();
+                showToast('คืนค่าผู้รับโอนรายการนี้เป็นแบบอัตโนมัติแล้ว');
+            }
+        }
+
+        function resetTransferRecipientOverrides() {
+            appState.transferRecipientOverrides = {};
+            updateAllViews();
+            showToast('รีเซ็ตแผนการโอนกลับเป็นแบบอัตโนมัติ (โอนน้อยครั้งสุด) แล้ว');
+        }
+
         function recordSuggestedTransfer(fromId, toId, amount) {
             const fromMember = appState.members.find(m => m.id === fromId);
             const toMember = appState.members.find(m => m.id === toId);
@@ -4765,6 +4964,10 @@
                 note: 'โอนเคลียร์ยอดจบทริป',
                 createdAt: Date.now()
             });
+
+            if (appState.transferRecipientOverrides && appState.transferRecipientOverrides[fromId]) {
+                delete appState.transferRecipientOverrides[fromId];
+            }
 
             updateAllViews();
             showToast(`บันทึกโอนแล้ว: ${fromMember.name} ➔ ${toMember.name} ${formatShortCurrency(cleanAmt)}`);
@@ -4866,17 +5069,42 @@
             // 3. Populate Sender/Receiver selects
             populateTransferSelects(calc);
 
-            // 4. Render Recommended Remaining Transfers Box
+            // 4. Render Recommended Remaining Transfers Box (with Upfront-Payer Recipient Selector)
             const recBox = document.getElementById('recommendedTransfersBox');
             if (recBox) {
+                const upfrontPayers = calc.upfrontPayers || [];
+                const activeOverrideKeys = Object.keys(calc.activeTransferOverrides || {});
+                const hasCustomOverrides = activeOverrideKeys.length > 0;
+
+                // Detect if all active debtors are currently routed to one single upfront payer
+                const debtorIds = appState.members
+                    .filter(m => (calc.byMember[m.id]?.settlementBalance || 0) > 0.01)
+                    .map(m => m.id);
+                let unifiedMainRecipient = '';
+                if (hasCustomOverrides && upfrontPayers.length > 1) {
+                    const uniqueTargets = new Set(Object.values(calc.activeTransferOverrides));
+                    if (uniqueTargets.size === 1) {
+                        const candidate = Array.from(uniqueTargets)[0];
+                        const othersAllRouted = debtorIds.every(did => did === candidate || calc.activeTransferOverrides[did] === candidate);
+                        if (othersAllRouted) unifiedMainRecipient = candidate;
+                    }
+                }
+
                 let recHtml = `
-                    <div class="flex items-center justify-between gap-1.5">
+                    <div class="flex items-center justify-between gap-1.5 flex-wrap">
                         <span class="text-[11px] font-bold text-teal-950 flex items-center gap-1.5">
                             <i class="fa-solid fa-route text-teal-600"></i> แผนการโอนที่เหลือ
                         </span>
-                        <button type="button" onclick="copyTransferPlanToClipboard()" class="text-[10px] px-2 py-0.5 rounded-md bg-white hover:bg-teal-100 text-teal-800 border border-teal-200 font-medium flex items-center gap-1 transition">
-                            <i class="fa-regular fa-copy"></i> คัดลอกแผนโอน
-                        </button>
+                        <div class="flex items-center gap-1">
+                            ${hasCustomOverrides ? `
+                                <button type="button" onclick="resetTransferRecipientOverrides()" class="text-[10px] px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-medium flex items-center gap-1 transition" title="คืนค่าแผนการโอนแบบอัตโนมัติ">
+                                    <i class="fa-solid fa-rotate-left text-[9px]"></i> รีเซ็ต
+                                </button>
+                            ` : ''}
+                            <button type="button" onclick="copyTransferPlanToClipboard()" class="text-[10px] px-2 py-0.5 rounded-md bg-white hover:bg-teal-100 text-teal-800 border border-teal-200 font-medium flex items-center gap-1 transition">
+                                <i class="fa-regular fa-copy"></i> คัดลอกแผนโอน
+                            </button>
+                        </div>
                     </div>
                 `;
 
@@ -4894,16 +5122,65 @@
                         </div>
                     `;
                 } else {
+                    // Quick Main Recipient Selector (Only when 2+ upfront payers exist)
+                    if (calc.recommendedTransfers.length > 0 && upfrontPayers.length > 1) {
+                        recHtml += `
+                            <div class="p-2 rounded-lg bg-white/80 border border-teal-200/70 space-y-1">
+                                <div class="flex items-center justify-between gap-1 text-[10px]">
+                                    <span class="font-semibold text-teal-900">
+                                        <i class="fa-solid fa-user-check text-teal-600 mr-0.5"></i> เลือกคนรับโอนรวม (เฉพาะผู้สำรองจ่าย):
+                                    </span>
+                                </div>
+                                <select onchange="setGlobalRecommendedRecipient(this.value)"
+                                    class="w-full px-2 py-1 text-[10.5px] font-medium rounded-lg border border-teal-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-400 cursor-pointer">
+                                    <option value="" ${!unifiedMainRecipient ? 'selected' : ''}>✨ อัตโนมัติ (โอนน้อยครั้งที่สุด)${hasCustomOverrides && !unifiedMainRecipient ? ' — กำหนดเองรายคู่' : ''}</option>
+                                    ${upfrontPayers.map(p => `
+                                        <option value="${p.id}" ${unifiedMainRecipient === p.id ? 'selected' : ''}>💳 โอนรวมไปที่ ${escapeHtml(p.name)} (สำรองจ่าย ${formatShortCurrency(p.advancePaid)})</option>
+                                    `).join('')}
+                                </select>
+                            </div>
+                        `;
+                    }
+
                     if (calc.recommendedTransfers.length > 0) {
                         recHtml += `
                             <div class="space-y-1.5">
-                                ${calc.recommendedTransfers.map(tr => `
-                                    <div class="p-2 rounded-lg bg-white border border-teal-200/80 flex items-center justify-between gap-2 shadow-2xs">
-                                        <div class="min-w-0">
+                                ${calc.recommendedTransfers.map(tr => {
+                                    // Candidate recipients: strictly upfront payers (advancePaid > 0), excluding sender & cycle-creating targets
+                                    const otherOverrides = { ...(appState.transferRecipientOverrides || {}) };
+                                    delete otherOverrides[tr.fromId];
+                                    const eligibleRecipients = upfrontPayers.filter(p =>
+                                        p.id !== tr.fromId && !wouldCreateTransferOverrideCycle(otherOverrides, tr.fromId, p.id)
+                                    );
+                                    const currentInEligible = eligibleRecipients.some(p => p.id === tr.toId);
+                                    const canSwitchRecipient = eligibleRecipients.length > 1 || (eligibleRecipients.length === 1 && !currentInEligible);
+
+                                    return `
+                                    <div class="p-2 rounded-lg bg-white border ${tr.isCustomRecipient ? 'border-indigo-300 ring-1 ring-indigo-100' : 'border-teal-200/80'} flex items-center justify-between gap-2 shadow-2xs">
+                                        <div class="min-w-0 flex-1">
                                             <div class="flex items-center gap-1 text-[11px] font-bold text-slate-800 flex-wrap">
-                                                <span class="text-rose-700 truncate max-w-[78px]">${escapeHtml(tr.fromName)}</span>
+                                                <span class="text-rose-700 truncate max-w-[74px]" title="${escapeHtml(tr.fromName)}">${escapeHtml(tr.fromName)}</span>
                                                 <i class="fa-solid fa-arrow-right text-[9px] text-teal-600 shrink-0"></i>
-                                                <span class="text-emerald-700 truncate max-w-[78px]">${escapeHtml(tr.toName)}</span>
+                                                ${canSwitchRecipient ? `
+                                                    <select onchange="changeRecommendedRecipient('${tr.fromId}', this.value)"
+                                                        title="เปลี่ยนคนรับโอน (เลือกจากเฉพาะคนที่สำรองจ่าย)"
+                                                        class="max-w-[120px] px-1.5 py-0.5 rounded-md border ${tr.isCustomRecipient ? 'border-indigo-300 bg-indigo-50 text-indigo-800' : 'border-emerald-300 bg-emerald-50 text-emerald-800'} text-[10.5px] font-bold focus:outline-none focus:ring-2 focus:ring-teal-400 cursor-pointer">
+                                                        ${!currentInEligible ? `<option value="${tr.toId}" selected>${escapeHtml(tr.toName)} (รอรับคืน)</option>` : ''}
+                                                        ${eligibleRecipients.map(p => `
+                                                            <option value="${p.id}" ${p.id === tr.toId ? 'selected' : ''}>${escapeHtml(p.name)}</option>
+                                                        `).join('')}
+                                                    </select>
+                                                ` : `
+                                                    <span class="text-emerald-700 truncate max-w-[90px]" title="มีผู้สำรองจ่ายที่รับโอนได้ 1 คน">${escapeHtml(tr.toName)}</span>
+                                                `}
+                                                ${tr.isCustomRecipient ? `
+                                                    <button type="button" onclick="clearTransferRecipientOverride('${tr.fromId}')"
+                                                        class="px-1 py-0.2 rounded bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-[8.5px] font-semibold flex items-center gap-0.5 transition"
+                                                        title="ยกเลิกการกำหนดคนรับโอนเองของรายการนี้">
+                                                        <span>กำหนดเอง</span>
+                                                        <i class="fa-solid fa-xmark text-[8px]"></i>
+                                                    </button>
+                                                ` : ''}
                                             </div>
                                             <div class="text-xs font-extrabold text-indigo-700 mt-0.5">${formatCurrency(tr.amount)}</div>
                                         </div>
@@ -4912,9 +5189,18 @@
                                             <i class="fa-solid fa-check"></i> โอนแล้ว
                                         </button>
                                     </div>
-                                `).join('')}
+                                    `;
+                                }).join('')}
                             </div>
                         `;
+
+                        if (upfrontPayers.length <= 1) {
+                            recHtml += `
+                                <div class="text-[9.5px] text-teal-800/75 px-1">
+                                    💡 เปลี่ยนคนรับโอนได้เมื่อมี "ผู้สำรองจ่าย" ตั้งแต่ 2 คนขึ้นไปในรายการบิล
+                                </div>
+                            `;
+                        }
                     }
 
                     if (calc.remainingPoolPayments.length > 0) {
